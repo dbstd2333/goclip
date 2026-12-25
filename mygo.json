@@ -1,0 +1,11 @@
+{
+  "name": "goclip",
+  "identifier": "dev.goclip.app",
+  "main": "./cmd/goclip",
+  "out": "build",
+  "macos": {
+    "infoPlist": {
+      "LSUIElement": true
+    }
+  }
+}

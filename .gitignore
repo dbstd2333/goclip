@@ -1,0 +1,15 @@
+# Build artifacts
+build/
+dist/
+.mygo/
+*.app
+*.dmg
+
+# Local runtime & OS files
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+.DS_Store
+.env
+.env.*

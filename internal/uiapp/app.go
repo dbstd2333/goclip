@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/permissionflow"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"goclip/internal/clipboard"
@@ -96,7 +97,8 @@ type App struct {
 	cancelPreview func()
 	cancelEvict   func()
 
-	listSeq atomic.Uint64
+	resetTopOnReload bool
+	listSeq          atomic.Uint64
 }
 
 // New constructs an App instance wired to dataDir, store, and initial config.
@@ -356,24 +358,29 @@ func (a *App) TogglePanel() {
 	}
 }
 
-// ShowPanel syncs the pasteboard immediately, positions the panel, and focuses search.
+// ShowPanel syncs the pasteboard immediately, resets the list to the top,
+// positions the panel, and focuses search.
 func (a *App) ShowPanel() {
-	if a.hooks.SyncNow != nil {
-		a.hooks.SyncNow()
-	}
 	a.cancelEvictTimer()
 	a.positionMainPanel()
+	a.resetTopOnReload = true
 	a.query.Set("")
 	a.activeTab.Set(model.FilterAll)
 	a.focusArea.Set(FocusSearchList)
 	a.previewManual = false
-	a.reloadItems()
+	a.reloadItemsSync()
+	a.resetToTop()
+	if a.hooks.SyncNow != nil {
+		a.hooks.SyncNow()
+	}
 	if a.searchInput != nil {
 		a.searchInput.Focus()
 	}
 	if a.mainPanel != nil {
 		a.mainPanel.Show()
 	}
+	a.resetToTop()
+	a.postUI(a.resetToTop)
 	a.scheduleAutoPreview()
 }
 
@@ -432,6 +439,7 @@ func (a *App) hideMain() {
 	a.query.Set("")
 	a.activeTab.Set(model.FilterAll)
 	a.focusArea.Set(FocusSearchList)
+	a.resetToTop()
 	a.scheduleEvictTimer()
 }
 
@@ -707,6 +715,12 @@ func (a *App) reloadItems() {
 		a.postUI(func() {
 			if a.listSeq.Load() == seq {
 				a.items.Set(list)
+				if a.resetTopOnReload || a.mainPanel == nil || !a.mainPanel.IsVisible() {
+					a.resetToTop()
+					if a.mainPanel != nil && a.mainPanel.IsVisible() {
+						a.resetTopOnReload = false
+					}
+				}
 			}
 		})
 	}()
@@ -740,6 +754,19 @@ func (a *App) selectedItem() (model.Item, bool) {
 	return res[idx].Item, true
 }
 
+func (a *App) resetToTop() {
+	a.chosenID.Set(0)
+	if a.filtered != nil {
+		res := a.filtered.Peek()
+		if len(res) > 0 {
+			a.chosenID.Set(res[0].Item.ID)
+		}
+	}
+	if a.listEl != nil {
+		a.listEl.ScrollTo(0, s.Start)
+	}
+}
+
 func (a *App) selectFirst() {
 	if a.filtered == nil {
 		return
@@ -748,7 +775,7 @@ func (a *App) selectFirst() {
 	if len(res) > 0 {
 		a.chosenID.Set(res[0].Item.ID)
 		if a.listEl != nil {
-			a.listEl.ScrollTo(0, 0)
+			a.listEl.ScrollTo(0, s.Start)
 		}
 	} else {
 		a.chosenID.Set(0)
@@ -756,6 +783,7 @@ func (a *App) selectFirst() {
 }
 
 func (a *App) moveSelection(delta int) {
+	a.resetTopOnReload = false
 	if a.filtered == nil {
 		return
 	}

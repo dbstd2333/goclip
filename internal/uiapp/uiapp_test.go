@@ -593,3 +593,68 @@ func TestMemoryAndPerfSLA(t *testing.T) {
 	t.Logf("SLA OK: 500 items (100 PNGs), fuzzy filter=%v, LRU bounded=%d, heap delta=%.2f MiB",
 		elapsed, maxThumbEntries, float64(delta)/(1<<20))
 }
+
+func TestShowPanelAlwaysScrollsToTop(t *testing.T) {
+	a, st := newTestApp(t)
+	a.hooks.HidePanels = func() {}
+	a.hooks.HidePreview = func() {}
+	a.hooks.ShowPreview = func() {}
+
+	base := time.Now().Add(-time.Hour)
+	for i := range 40 {
+		_, _, err := st.UpsertText(store.TextInput{
+			Text:          fmt.Sprintf("item-%02d", i),
+			SourceAppName: "Ghostty",
+			LastCopiedAt:  base.Add(time.Duration(i) * time.Second),
+		}, 500, config.SortLastCopied)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.reloadItemsSync()
+
+	tt := ui.NewTester(a.mainView, mainWidth, mainHeight)
+	defer tt.Close()
+
+	if !tt.HasText("item-39") {
+		t.Fatalf("expected newest item-39 visible initially, got %q", tt.Texts())
+	}
+
+	// Scroll deep down so the newest item is completely off-screen.
+	for range 30 {
+		a.moveSelection(1)
+	}
+	tt.Frame()
+	if tt.HasText("item-39") {
+		t.Fatalf("expected item-39 scrolled off-screen after moving down 30 rows")
+	}
+	if a.selectedIndex() != 30 {
+		t.Fatalf("expected selected index 30, got %d", a.selectedIndex())
+	}
+
+	// Hide, copy a brand-new item while hidden, then show panel again.
+	a.hideMain()
+	_, _, err := st.UpsertText(store.TextInput{
+		Text:          "newest-while-hidden",
+		SourceAppName: "Ghostty",
+		LastCopiedAt:  base.Add(time.Minute),
+	}, 500, config.SortLastCopied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ShowPanel()
+	tt.Frame()
+
+	if a.selectedIndex() != 0 {
+		t.Fatalf("expected selected index reset to 0 on ShowPanel, got %d", a.selectedIndex())
+	}
+	if !tt.HasText("newest-while-hidden") || !tt.HasText("item-39") {
+		t.Fatalf("expected top items visible after ShowPanel, got %q", tt.Texts())
+	}
+	if tt.HasText("item-05") {
+		t.Fatalf("expected deep row item-05 no longer visible after scrolling to top")
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked signal reads: %v", u)
+	}
+}

@@ -164,6 +164,7 @@ func (a *App) mainView() {
 				RowStyle(rowListStyle).
 				RowLabel(func(r search.MatchResult) string { return r.Item.Title }).
 				KeepAccent().
+				KeepOffset(true).
 				Style(listSt)
 
 			ui.Show(func() bool { return len(a.filtered.Get()) == 0 }, func() {
@@ -208,11 +209,13 @@ func (a *App) renderRow(mr search.MatchResult, row ui.ListRow) {
 		})).
 		OnHover(func(in bool) {
 			if in {
+				a.resetTopOnReload = false
 				a.chosenID.Set(it.ID)
 				a.scheduleAutoPreview()
 			}
 		}).
 		OnClick(func() {
+			a.resetTopOnReload = false
 			copyOnly := ui.Current().Modifiers()&ui.Alt != 0
 			a.chosenID.Set(it.ID)
 			a.activateItem(it, copyOnly)
